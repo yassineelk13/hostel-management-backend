@@ -20,10 +20,10 @@ public class EmailService {
 
     private final HostelSettingsService hostelSettingsService;
 
-    @Value("${brevo.api.key}")
+    @Value("${resend.api.key}")
     private String brevoApiKey;
 
-    @Value("${brevo.sender.email:yassineelkrik13@gmail.com}")
+    @Value("${resend.sender.email}")
     private String fromEmail;
 
     @Value("${hostel.name}")
@@ -32,7 +32,7 @@ public class EmailService {
     @Value("${app.base-url}")
     private String baseUrl;
 
-    private static final String BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+    private static final String RESEND_API_URL = "https://api.resend.com/emails";
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
     @Async
@@ -69,48 +69,82 @@ public class EmailService {
     }
 
     // ===== MÉTHODE GÉNÉRIQUE POUR ENVOYER VIA API BREVO =====
-    private void sendEmail(String toEmail, String toName, String subject, String htmlContent) throws Exception {
-        OkHttpClient client = new OkHttpClient();
+    
+// ===== MÉTHODE GÉNÉRIQUE POUR ENVOYER VIA RESEND API =====
 
-        JSONObject emailJson = new JSONObject();
+private static final OkHttpClient client = new OkHttpClient();
 
-        JSONObject sender = new JSONObject();
-        sender.put("name", hostelName);
-        sender.put("email", fromEmail);
-        emailJson.put("sender", sender);
+private void sendEmail(
+        String toEmail,
+        String toName,
+        String subject,
+        String htmlContent
+) throws Exception {
 
-        JSONArray to = new JSONArray();
-        JSONObject recipient = new JSONObject();
-        recipient.put("email", toEmail);
-        if (toName != null && !toName.isEmpty()) {
-            recipient.put("name", toName);
-        }
-        to.put(recipient);
-        emailJson.put("to", to);
+    JSONObject emailJson = new JSONObject();
 
-        emailJson.put("subject", subject);
-        emailJson.put("htmlContent", htmlContent);
+    // Sender
+    emailJson.put(
+            "from",
+            hostelName + " <" + fromEmail + ">"
+    );
 
-        RequestBody body = RequestBody.create(emailJson.toString(), JSON);
+    // Recipient
+    JSONArray to = new JSONArray();
+    to.put(toEmail);
+    emailJson.put("to", to);
 
-        Request request = new Request.Builder()
-                .url(BREVO_API_URL)
-                .addHeader("api-key", brevoApiKey)
-                .addHeader("Content-Type", "application/json")
-                .addHeader("accept", "application/json")
-                .post(body)
-                .build();
+    // Subject and HTML content
+    emailJson.put("subject", subject);
+    emailJson.put("html", htmlContent);
 
-        try (Response response = client.newCall(request).execute()) {
-            if (response.isSuccessful()) {
-                log.info("✅ Email envoyé avec succès via Brevo API à: {}", toEmail);
-            } else {
-                String errorBody = response.body() != null ? response.body().string() : "No error body";
-                log.error("❌ Erreur Brevo API: {} - {}", response.code(), errorBody);
-                throw new RuntimeException("Erreur Brevo API: " + response.code());
-            }
+    RequestBody body = RequestBody.create(
+            emailJson.toString(),
+            JSON
+    );
+
+    Request request = new Request.Builder()
+            .url(RESEND_API_URL)
+            .addHeader("Authorization", "Bearer " + resendApiKey)
+            .addHeader("Content-Type", "application/json")
+            .addHeader("accept", "application/json")
+            .post(body)
+            .build();
+
+    try (Response response = client.newCall(request).execute()) {
+
+        String responseBody = response.body() != null
+                ? response.body().string()
+                : "";
+
+        if (response.isSuccessful()) {
+
+            JSONObject result = new JSONObject(responseBody);
+
+            String emailId = result.optString("id", "unknown");
+
+            log.info(
+                    "Email envoyé avec succès via Resend à: {} | ID: {}",
+                    toEmail,
+                    emailId
+            );
+
+        } else {
+
+            log.error(
+                    "Erreur Resend API: {} - {}",
+                    response.code(),
+                    responseBody
+            );
+
+            throw new RuntimeException(
+                    "Erreur Resend API: " + response.code()
+                            + " - " + responseBody
+            );
         }
     }
+}
+
 
     // ===== TEMPLATE EMAIL CODE DE RÉINITIALISATION (INCHANGÉ) =====
     private String buildPasswordResetCodeEmail(String code) {
