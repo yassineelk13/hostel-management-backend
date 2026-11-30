@@ -21,7 +21,7 @@ public class EmailService {
     private final HostelSettingsService hostelSettingsService;
 
     @Value("${resend.api.key}")
-    private String brevoApiKey;
+    private String resendApiKey;
 
     @Value("${resend.sender.email}")
     private String fromEmail;
